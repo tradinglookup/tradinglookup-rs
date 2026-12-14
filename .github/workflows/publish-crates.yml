@@ -9,6 +9,10 @@ on:
         description: "Publish crate to crates.io (set true when ready)"
         type: boolean
         default: false
+      use_oidc:
+        description: "Use crates.io Trusted Publishing (OIDC) instead of CARGO_REGISTRY_TOKEN"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,11 +31,16 @@ jobs:
       - name: Dry-run package
         run: cargo publish --dry-run --allow-dirty
       - name: Auth via crates.io Trusted Publishing (OIDC)
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true && secrets.CARGO_REGISTRY_TOKEN == '' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.use_oidc == true }}
         id: crates-auth
         uses: rust-lang/crates-io-auth-action@v1
-      - name: Publish to crates.io
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true }}
+      - name: Publish to crates.io (OIDC)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.use_oidc == true }}
         env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN || steps.crates-auth.outputs.token }}
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates-auth.outputs.token }}
+        run: cargo publish --allow-dirty
+      - name: Publish to crates.io (Token)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.use_oidc == false }}
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: cargo publish --allow-dirty
