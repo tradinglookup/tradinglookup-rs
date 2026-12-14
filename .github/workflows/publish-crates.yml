@@ -1,0 +1,37 @@
+name: Test and Publish to crates.io
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish crate to crates.io (set true when ready)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  test-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run cargo test
+        run: cargo test --all-features
+      - name: Run cargo doc
+        run: cargo doc --no-deps --all-features
+      - name: Dry-run package
+        run: cargo publish --dry-run --allow-dirty
+      - name: Auth via crates.io Trusted Publishing (OIDC)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true && secrets.CARGO_REGISTRY_TOKEN == '' }}
+        id: crates-auth
+        uses: rust-lang/crates-io-auth-action@v1
+      - name: Publish to crates.io
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true }}
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN || steps.crates-auth.outputs.token }}
+        run: cargo publish --allow-dirty
